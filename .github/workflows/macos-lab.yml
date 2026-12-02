@@ -76,6 +76,29 @@ jobs:
           umask 077
           mkdir "$RUNNER_TEMP/sheng-logs"
           printf '' | age --recipient "$AGE_RECIPIENT" > /dev/null
+      - name: Fetch locked FreeBSD Wi-Fi sources
+        working-directory: device/drivers/Ath12kWifi
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          import subprocess
+
+          source = json.loads(Path('tools/source-lock.json').read_text())['freebsd']
+          directory = Path('deps/freebsd')
+          directory.mkdir(parents=True)
+
+          def git(*arguments):
+              subprocess.run(['git', '-C', str(directory), *arguments], check=True)
+
+          git('init', '-q')
+          git('remote', 'add', 'origin', source['url'])
+          git('config', 'remote.origin.promisor', 'true')
+          git('config', 'remote.origin.partialclonefilter', 'blob:none')
+          git('sparse-checkout', 'init', '--cone')
+          git('fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', source['commit'])
+          git('checkout', '-q', '--detach', 'FETCH_HEAD')
+          PYTHON
       - name: Prepare installation
         working-directory: UniXNU
         env:
