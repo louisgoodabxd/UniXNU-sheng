@@ -42,14 +42,20 @@ jobs:
       UNIXNU_IPSW_JOBS: 16
       HOMEBREW_NO_AUTO_UPDATE: 1
       GITHUB_TOKEN: ${{ github.token }}
-      UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
-      UNIXNU_LAB_PASSWORD: ${{ secrets.UNIXNU_LAB_PASSWORD }}
+      UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.SHENG_FRESH_CHIP_ID }}
+      UNIXNU_LAB_PASSWORD: ${{ secrets.SHENG_FRESH_PASSWORD }}
     steps:
       - name: Check out device sources
         uses: actions/checkout@v4
         with:
           path: device
           submodules: recursive
+      - name: Apply pinned Wi-Fi source-fetch fix
+        working-directory: device/drivers/Ath12kWifi
+        run: |
+          git fetch --depth=1 https://github.com/UniXNU/Ath12kWifi.git refs/pull/11/head
+          git diff 61c3fac122ccfdc54c4adc70eae93c545918928c 5e2f04e72e93d7c1765b96d2029a28aa4039453a -- tools/fetch-sources.py | git apply --check
+          git diff 61c3fac122ccfdc54c4adc70eae93c545918928c 5e2f04e72e93d7c1765b96d2029a28aa4039453a -- tools/fetch-sources.py | git apply
       - name: Check out core sources
         uses: actions/checkout@v4
         with:
@@ -80,9 +86,12 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/adreno-metal-bridge
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/m2v-target
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/mesa-tu-macos27
-            UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
+      - name: Clear restored installation and Wi-Fi source caches
+        run: |
+          rm -f UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
+          rm -rf device/drivers/Ath12kWifi/deps
       - name: Refresh pinned translator checkout
         run: |
           python3 - <<'PYTHON'
@@ -223,7 +232,6 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/adreno-metal-bridge
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/m2v-target
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/mesa-tu-macos27
-            UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
       - name: Save kernel compile records
