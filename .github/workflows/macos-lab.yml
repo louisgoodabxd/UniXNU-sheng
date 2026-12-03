@@ -63,6 +63,18 @@ jobs:
           ref: ${{ inputs.core_ref }}
           path: UniXNU
           submodules: recursive
+      - name: Make room for the complete panic renderer
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          path = Path('UniXNU/scripts/patch-xnu-entry-probe.py')
+          source = path.read_text()
+          old = 'CAVES = {1: 0xFFFFFFF00B9D0500, 2: 0xFFFFFFF00B9D0560, 3: 0xFFFFFFF00B9D05C0, 4: 0xFFFFFFF00B9D0620}'
+          new = 'CAVES = {1: 0xFFFFFFF00B9D04C0, 2: 0xFFFFFFF00B9D0520, 3: 0xFFFFFFF00B9D0580, 4: 0xFFFFFFF00B9D05E0}'
+          if source.count(old) != 1:
+              raise SystemExit('Unexpected panic probe layout; refusing unverified change')
+          path.write_text(source.replace(old, new))
+          PYTHON
       - name: Check out firmware sources
         uses: actions/checkout@v4
         with:
