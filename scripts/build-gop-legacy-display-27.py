@@ -528,6 +528,13 @@ BLUETOOTH = Path(os.environ.get('QCA_BLUETOOTH_DIR') or
                  (ROOT / 'drivers/QcaBluetooth' if (ROOT / 'drivers/QcaBluetooth').is_dir() else DEVICE / 'drivers/QcaBluetooth'))
 require((BLUETOOTH / 'include/qbt.h').exists(), 'QcaBluetooth module directory')
 board_objects = []
+if not MACOS:
+    # The iPadOS display must publish its actual ABI offsets for rejection diagnostics.
+    layout = board_dir / 'ipad-request-layout.c'
+    layout.write_text('const unsigned native_legacy_request_layout[6] = {' +
+                      ','.join(str(R[k]) for k in ('rect0', 'rect1', 'masks', 'options', 'dims', 'surfaces')) + '};\n')
+    compile_c(layout, board_dir / 'ipad-request-layout.o')
+    board_objects.append(board_dir / 'ipad-request-layout.o')
 for stem, extra in [('CpuFreqProbe', ()), ('ThermalProbe', ()), ('BoardClock', ()), ('GpuMemoryPool', ()), ('WifiProbe', ('-I', str(WIFI / 'include'))),
                     ('BluetoothProbe', ('-I', str(BLUETOOTH / 'include'), '-I', str(ROOT / 'kits/Sm8550Platform'))),
                     ('AdspProbe', ()), ('AudioProbe', ()),

@@ -18,6 +18,11 @@ extern "C" void source_storage_ufs_init(void) __asm__("__GLOBAL__sub_I_NativeUfs
 extern "C" void source_storage_ram_init(void) __asm__("__GLOBAL__sub_I_NativeRamBlock.cpp");
 extern "C" IOService *native_ufs_source_create(void);
 extern "C" bool native_source_root_policies_load(void);
+// iPadOS has no macOS loader-memory release patch. Preserve the existing no-release fallback.
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
+extern "C" bool ml_static_mfree_prepare(vm_offset_t, vm_size_t) { return false; }
+#endif
+
 // NativeUfs records how far root start got and the last soft-failure reason.
 extern "C" volatile uint32_t native_ufs_root_step;
 extern "C" const char *volatile native_ufs_root_failure;

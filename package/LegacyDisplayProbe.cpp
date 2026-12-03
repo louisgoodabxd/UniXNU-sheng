@@ -532,8 +532,12 @@ extern "C" void sheng_video_probe(void) __attribute__((weak_import));
 extern void sheng_wifi_probe(void);
 extern void sheng_bluetooth_probe(void) __attribute__((weak_import));
 extern void sheng_usb_probe(void) __attribute__((weak_import));
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 extern "C" void sheng_ethernet_probe(void) __attribute__((weak_import));   // macOS builds only (ShengEthernet.cpp)
+#endif
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 extern "C" void sheng_software_aes_probe(void) __attribute__((weak_import));   // macOS builds only (SoftwareAesProbe.cpp)
+#endif
 extern void sheng_adsp_probe(void);
 extern void sheng_battery_probe(void);
 extern void sheng_audio_probe(void);
@@ -618,7 +622,9 @@ void busyReport(void *, wait_result_t) {
 void native_legacy_display_late_probe(void) {
     {thread_t thread = nullptr; if (kernel_thread_start(busyReport, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);}
     // First: AppleImage4's start already waits for an IOAESAccelerator, holding its expert lock (SoftwareAesProbe.cpp).
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
     if (sheng_software_aes_probe) sheng_software_aes_probe();
+#endif
     native_keystore_probe();
     sheng_cpufreq_probe();
     if (sheng_thermal_probe) sheng_thermal_probe();
@@ -631,7 +637,9 @@ void native_legacy_display_late_probe(void) {
     sheng_wifi_probe();
     if (sheng_bluetooth_probe) sheng_bluetooth_probe();
     if (sheng_usb_probe) sheng_usb_probe();
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
     if (sheng_ethernet_probe) sheng_ethernet_probe();
+#endif
     sheng_adsp_probe();
     sheng_battery_probe();
     sheng_audio_probe();
