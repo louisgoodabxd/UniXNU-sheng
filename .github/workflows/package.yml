@@ -1,4 +1,4 @@
-name: package
+name: sheng iPadOS 27 fresh images
 
 # scripts/package.sh of this repository on a macOS runner, with the UniXNU and uefi-sheng
 # checkouts beside it, the layout board.toml names. The platform seed comes from the
@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: package-${{ github.ref }}
+  group: ipados-fresh-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
           submodules: recursive
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup blacktop/tap/ipsw
+          brew install dtc llvm lld cmake mtools ninja glslang shaderc spirv-tools bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw
           {
             echo "$HOME/.cargo/bin"
             echo "/opt/homebrew/opt/llvm/bin"
@@ -73,7 +73,7 @@ jobs:
           [ "$ok" = 1 ]
       - name: platform seed
         env:
-          seed: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          seed: ${{ secrets.SHENG_FRESH_CHIP_ID }}
         run: |
           if ! [[ "$seed" =~ ^[0-9a-fA-F]{8}$ ]]; then
             echo 'Set the repository secret UNIXNU_UNIQUE_CHIP_ID: the platform seed of the device, 8 hex digits.' >&2
@@ -82,7 +82,7 @@ jobs:
       - name: seed cache identity
         id: seed-key
         env:
-          SEED: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          SEED: ${{ secrets.SHENG_FRESH_CHIP_ID }}
         run: |
           python3 - <<'PY'
           import hashlib, os
@@ -125,7 +125,7 @@ jobs:
       - name: package
         working-directory: device
         env:
-          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.SHENG_FRESH_CHIP_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           INIT_DATA: ${{ inputs.init_data }}
           OS_PROFILE: ${{ inputs.os }}
@@ -151,6 +151,33 @@ jobs:
           path: |
             UniXNU/out/sheng/*/*/runtime/data.dbr
             UniXNU/out/sheng/*/*/runtime/inputs.json
+      - name: Build matching userdata root image
+        working-directory: UniXNU
+        run: |
+          python3 - <<'PYTHON'
+          import subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser
+          from unixnu.config import Context
+          ctx = Context(parser().parse_args(['build', 'userdata', '-D', '../device', '--os', '27']))
+          objects = []
+          for window in ctx.board['userdata']['windows']:
+              name = window['name']
+              objects += ['--object', f'{name}.vroot={ctx.tree}/build/verified-root-{name}/hashes.bin']
+          subprocess.run(['./unixnu', 'build', 'userdata', '-D', '../device', '--os', '27', *objects], check=True)
+          PYTHON
+          target=out/sheng/ipados-27.0.1-24A446/sheng_ipados27
+          zstd -T0 -3 --sparse "$target/userdata/userdata-root.img" -o "$target/userdata/userdata-root.img.zst"
+      - name: matching userdata
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-ipados27-userdata
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27/userdata/userdata-root.img.zst
+            UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27/userdata/userdata-root.json
       - name: images
         uses: actions/upload-artifact@v4
         with:
