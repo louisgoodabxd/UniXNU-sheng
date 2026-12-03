@@ -160,10 +160,31 @@ jobs:
           from unixnu.cli import parser
           from unixnu.config import Context
           ctx = Context(parser().parse_args(['build', 'userdata', '-D', '../device', '--os', '27']))
+          from unixnu.ipsw import Ipsw
+          from unixnu.userdata import disk_blocks, image_size
+          import hashlib
+          source = Ipsw(ctx)
           objects = []
           for window in ctx.board['userdata']['windows']:
               name = window['name']
-              objects += ['--object', f'{name}.vroot={ctx.tree}/build/verified-root-{name}/hashes.bin']
+              image = source.disk_image(window['component'])
+              size = image_size(image)
+              header = (ctx.device / 'scripts/policies' / ctx.board['board']['os_profile'] / name / 'manifest.header.bin').read_bytes()
+              if len(header) != 544 or header[:8] != b'VROOT01\0' or int.from_bytes(header[24:32], 'little') != size:
+                  raise SystemExit(f'{name}: root policy header mismatch')
+              path = ctx.tree / f'build/verified-root-{name}/hashes.bin'
+              path.parent.mkdir(parents=True, exist_ok=True)
+              image_hash, table_hash = hashlib.sha256(), hashlib.sha256()
+              with path.open('wb') as output:
+                  for chunk in disk_blocks(image, size):
+                      image_hash.update(chunk)
+                      for offset in range(0, len(chunk), 4096):
+                          digest = hashlib.sha256(chunk[offset:offset + 4096]).digest()
+                          table_hash.update(digest)
+                          output.write(digest)
+              if image_hash.digest() != header[56:88] or table_hash.digest() != header[88:120]:
+                  raise SystemExit(f'{name}: IPSW image or hash table does not match signed root policy')
+              objects += ['--object', f'{name}.vroot={path}']
           subprocess.run(['./unixnu', 'build', 'userdata', '-D', '../device', '--os', '27', *objects], check=True)
           PYTHON
           target=out/sheng/ipados-27.0.1-24A446/sheng_ipados27
