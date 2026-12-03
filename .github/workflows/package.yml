@@ -122,6 +122,24 @@ jobs:
           if not path.is_file() and os.environ['INIT_DATA'] != 'true':
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
+      - name: Prepare locked Wi-Fi sources and firmware
+        working-directory: device
+        run: |
+          python3 scripts/extract-files.py
+          python3 - <<'PYTHON'
+          import json, pathlib, subprocess
+          lock = json.loads(pathlib.Path('drivers/Ath12kWifi/tools/source-lock.json').read_text())
+          src = lock['freebsd']
+          dst = pathlib.Path('drivers/Ath12kWifi/deps/freebsd')
+          if not dst.exists():
+              dst.mkdir(parents=True, exist_ok=True)
+              subprocess.run(['git', '-C', str(dst), 'init'], check=True)
+              subprocess.run(['git', '-C', str(dst), 'remote', 'add', 'origin', src['url']], check=True)
+              subprocess.run(['git', '-C', str(dst), 'sparse-checkout', 'init'], check=True)
+              subprocess.run(['git', '-C', str(dst), 'fetch', '--depth', '1', '--filter=blob:none', 'origin', src['commit']], check=True)
+              subprocess.run(['git', '-C', str(dst), 'checkout', 'FETCH_HEAD'], check=True)
+          PYTHON
+          python3 drivers/Ath12kWifi/tools/fetch-sources.py
       - name: package
         working-directory: device
         env:
@@ -210,3 +228,13 @@ jobs:
             UniXNU/out/sheng/*/*/payload/payload.img
             UniXNU/out/sheng/*/*/kernel/kernel.macho
             UniXNU/out/sheng/*/*/package.manifest.json
+      - name: Save failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipados-build-logs
+          retention-days: 1
+          if-no-files-found: ignore
+          path: |
+            UniXNU/out/sheng/*/*/logs/*.log
+            UniXNU/out/sheng/*/*/tree/build/sheng-source-storage/*.log
