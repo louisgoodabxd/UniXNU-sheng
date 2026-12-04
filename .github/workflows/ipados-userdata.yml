@@ -1,0 +1,87 @@
+name: sheng iPadOS 27 matching userdata
+on:
+  push:
+    branches: [sheng-ipados27-fresh-20261203]
+    paths: [.github/workflows/ipados-userdata.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sheng-ipados27-root-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  userdata:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - name: Check out the successful device source
+        uses: actions/checkout@v4
+        with:
+          ref: 537348ee441815581eb67e80f2abdce99d59fa3b
+          path: device
+          submodules: recursive
+      - name: Check out matching UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 563595abedfdfa413ad583b66b6176d82007e633
+          path: UniXNU
+          submodules: recursive
+      - name: Install disk image tools
+        run: brew install zstd blacktop/tap/ipsw
+      - name: Configure matching profile
+        working-directory: UniXNU
+        run: |
+          ./unixnu fetch -D ../device --os 27
+          ./unixnu defconfig sheng_ipados27_defconfig -D ../device --os 27
+      - name: Reconstruct and authenticate root policy tables
+        working-directory: UniXNU
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser
+          from unixnu.config import Context
+          from unixnu.ipsw import Ipsw
+          from unixnu.userdata import disk_blocks, image_size
+          ctx = Context(parser().parse_args(['build', 'userdata', '-D', '../device', '--os', '27']))
+          assert ctx.board['board']['os_profile'] == 'ipados-27.0.1-24A446'
+          source = Ipsw(ctx)
+          objects = []
+          for window in ctx.board['userdata']['windows']:
+              name = window['name']
+              image = source.disk_image(window['component'])
+              size = image_size(image)
+              header = (ctx.device / 'scripts/policies' / ctx.board['board']['os_profile'] / name / 'manifest.header.bin').read_bytes()
+              if len(header) != 544 or header[:8] != b'VROOT01\0' or int.from_bytes(header[24:32], 'little') != size:
+                  raise SystemExit(f'{name}: root policy header mismatch')
+              path = ctx.tree / f'build/verified-root-{name}/hashes.bin'
+              path.parent.mkdir(parents=True, exist_ok=True)
+              image_hash, table_hash = hashlib.sha256(), hashlib.sha256()
+              with path.open('wb') as output:
+                  for chunk in disk_blocks(image, size):
+                      image_hash.update(chunk)
+                      for offset in range(0, len(chunk), 4096):
+                          digest = hashlib.sha256(chunk[offset:offset + 4096]).digest()
+                          table_hash.update(digest)
+                          output.write(digest)
+              if image_hash.digest() != header[56:88] or table_hash.digest() != header[88:120]:
+                  raise SystemExit(f'{name}: IPSW image or table does not match signed root policy')
+              objects += ['--object', f'{name}.vroot={path}']
+          subprocess.run(['./unixnu', 'build', 'userdata', '-D', '../device', '--os', '27', *objects], check=True)
+          PYTHON
+          target=out/sheng/ipados-27.0.1-24A446/sheng_ipados27/userdata
+          zstd -T0 -3 --sparse "$target/userdata-root.img" -o "$target/userdata-root.img.zst"
+      - name: Publish matching root
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-ipados27-root-537348ee
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27/userdata/userdata-root.img.zst
+            UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27/userdata/userdata-root.json
